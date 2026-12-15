@@ -1,3 +1,3 @@
-module 01-invoices
+module github.com/AleksandrRagulin/invoice-checker
 
 go 1.26
