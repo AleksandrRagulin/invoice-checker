@@ -1,0 +1,16 @@
+invoice_no,vendor_id,vendor_name,date,amount,currency
+INV-001,V100,Adriatic Supplies,2026-10-01,1200.50,EUR
+INV-002,V100,Adriatic Supplies,2026-10-03,300.00,EUR
+INV-001,V200,"Balkan Foods, d.o.o.",2026-10-03,87.10,EUR
+A-17,V300,Nordic Tools,2026-10-05,0.10,USD
+A-18,V300,Nordic Tools,2026-10-05,0.20,USD
+inv-001 ,V100,Adriatic Supplies,2026-10-07,1200.50,EUR
+A-19,V300,Nordic Tools,2026-10-08,99,EUR
+INV-003,V100,Adriatic Supplies,2026-10-09,-150.25,EUR
+INV-004,V100,Adriatic Supplies,2026-13-01,10.00,EUR
+INV-005,V200,Balkan Foods d.o.o.,2026-10-10,12.50.,EUR
+INV-006,,Unknown Vendor,2026-10-11,45.00,EUR
+INV-007,V200,Balkan Foods, d.o.o.,2026-10-12
+A-17,V300,Nordic Tools,2026-10-15,0.15,USD
+INV-008,V200,Balkan Foods d.o.o.,2026-10-16,12.90,EUR
+INV-001,V100,Adriatic Supplies,2026-10-20,1200.50,EUR

@@ -1,0 +1,292 @@
+package main
+
+import (
+	"cmp"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type lifeline struct {
+	invoiceNo  string
+	vendorId   string
+	vendorName string
+	date       string
+	amount     string
+	currency   string
+}
+
+type totalsKey struct {
+	vendorId string
+	currency string
+}
+
+type uniqueKey struct {
+	vendorId  string
+	invoiceNo string
+}
+
+type totalsRes struct {
+	amountCents int
+	items       int
+}
+
+type totalsPrintType struct {
+	key totalsKey
+	res totalsRes
+}
+
+type duplicatesPrintType struct {
+	key uniqueKey
+	res string
+}
+
+func main() {
+	var filename string
+	if len(os.Args) >= 2 {
+		filename = os.Args[1]
+	} else {
+		filename = "testdata/invoices.csv"
+
+	}
+
+	file, err := os.Open(filename)
+	if err != nil {
+		os.Stderr.Write([]byte("Open file error\n"))
+		os.Exit(1)
+	}
+
+	defer file.Close()
+
+	err = process(file, os.Stdout, os.Stderr)
+
+	if err != nil {
+		os.Stderr.Write([]byte(err.Error()))
+		os.Exit(1)
+	}
+
+}
+
+func process(r io.Reader, out, errOut io.Writer) error {
+
+	var totals = map[totalsKey]totalsRes{}
+	var duplicates = map[uniqueKey]string{}
+	var UNIQUES = map[uniqueKey]int{}
+
+	var totalsPrint []totalsPrintType
+	var duplicatesPrint []duplicatesPrintType
+
+	var lineData lifeline
+
+	reader := csv.NewReader(r)
+	reader.FieldsPerRecord = 6
+
+	lineNumber := 0
+
+	for {
+
+		line, err := reader.Read()
+		if err == io.EOF {
+			break
+		}
+
+		lineNumber = lineNumber + 1
+		if lineNumber == 1 {
+			continue
+		}
+
+		if errors.Is(err, csv.ErrFieldCount) {
+			fmt.Fprintln(errOut, err, lineNumber)
+			continue
+		}
+
+		if err != nil {
+			return fmt.Errorf("строка %d: %w", lineNumber, err)
+		}
+
+		err, lineData = parseLine(line)
+		if err != nil {
+
+			fmt.Fprintln(errOut, err, lineNumber)
+			continue
+		}
+
+		distribute(totals, duplicates, UNIQUES, lineData, lineNumber)
+	}
+
+	makeSlices(totals, duplicates, &totalsPrint, &duplicatesPrint)
+
+	printAll(out, &totalsPrint, &duplicatesPrint)
+
+	return nil
+}
+
+func parseLine(parts []string) (err error, result lifeline) {
+
+	if len(parts) != 6 {
+		err = errors.New("Inadequate number of  parameters")
+		return
+	}
+
+	//date check part[3]
+	_, newErr := time.Parse(time.DateOnly, parts[3])
+	if newErr != nil {
+		err = errors.New("Inadequate date type")
+		return
+	}
+
+	//amount format check parts[4]
+	parts[4] = strings.TrimSpace(strings.ToUpper(parts[4]))
+	//check int
+
+	matched, newErr := regexp.MatchString(`^[0-9]$`, parts[4])
+	if newErr != nil || !matched { //check if float
+
+		matched, newErr = regexp.MatchString(`^-?[0-9]+[.][0-9]{2}$`, parts[4])
+		if newErr != nil || !matched { //bad type
+			err = errors.New("Inadequate amount type")
+			return
+		}
+		//float
+		result.amount = strings.TrimSpace(strings.ToUpper(parts[4]))
+		result.amount = strings.ReplaceAll(result.amount, ".", "")
+
+	} else { //int
+		intAmount, _ := strconv.Atoi(parts[4])
+		intAmount = intAmount * 100
+		result.amount = strings.TrimSpace(strconv.Itoa(intAmount))
+	}
+
+	result.invoiceNo = strings.TrimSpace(strings.ToUpper(parts[0]))
+	result.vendorId = strings.TrimSpace(strings.ToUpper(parts[1]))
+	result.vendorName = strings.TrimSpace(strings.ToUpper(parts[2]))
+	result.date = strings.TrimSpace(strings.ToUpper(parts[3]))
+
+	result.currency = strings.TrimSpace(strings.ToUpper(parts[5]))
+
+	if result.invoiceNo == "" || result.vendorId == "" || result.date == "" || result.amount == "" || result.currency == "" {
+		err = errors.New("Empty string parameters")
+		return
+	}
+
+	return nil, result
+
+}
+
+func distribute(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string, uniques map[uniqueKey]int, line lifeline, lineNum int) {
+	var unique uniqueKey
+	unique.vendorId = line.vendorId
+	unique.invoiceNo = line.invoiceNo
+
+	var total totalsKey
+	total.vendorId = line.vendorId
+	total.currency = line.currency
+
+	//if duplicate
+	uniqLine, existed := uniques[unique]
+	if existed {
+		var duplicate uniqueKey
+		duplicate.vendorId = unique.vendorId
+		duplicate.invoiceNo = unique.invoiceNo
+
+		//if existed duplicate
+		dupl, existed := duplicates[duplicate]
+		if existed {
+			duplicates[duplicate] = dupl + "," + strconv.Itoa(lineNum)
+			return
+		}
+
+		//if new duplicate
+		duplicates[duplicate] = strconv.Itoa(uniqLine) + "," + strconv.Itoa(lineNum)
+		return
+
+	}
+
+	//add new unique
+	uniques[unique] = lineNum
+	var amountCents int
+	var totalsRes totalsRes
+
+	//if existed total
+	totalsRes, existed = totals[total]
+	if existed {
+		amountCents, _ = strconv.Atoi(line.amount)
+		totalsRes.amountCents = totalsRes.amountCents + amountCents
+		totalsRes.items = totalsRes.items + 1
+		totals[total] = totalsRes
+		return
+	}
+
+	//if new total
+	totalsRes.amountCents, _ = strconv.Atoi(line.amount)
+	totalsRes.items = 1
+	totals[total] = totalsRes
+}
+
+func printAll(out io.Writer, totalsPrint *[]totalsPrintType, duplicatesPrint *[]duplicatesPrintType) {
+
+	fmt.Fprintln(out, "TOTALS")
+	for _, v := range *totalsPrint {
+		fmt.Fprint(out, v.key.vendorId, " ")
+		fmt.Fprint(out, v.key.currency, " ")
+		fmt.Fprint(out, printAmountCents(v.res.amountCents), " ")
+		fmt.Fprint(out, v.res.items)
+		fmt.Fprintln(out)
+	}
+	fmt.Fprintln(out, "")
+	fmt.Fprintln(out, "DUPLICATES")
+	for _, v := range *duplicatesPrint {
+		fmt.Fprintln(out, v.key.vendorId, v.key.invoiceNo, v.res)
+	}
+}
+
+func makeSlices(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string, totalsPrint *[]totalsPrintType, duplicatesPrint *[]duplicatesPrintType) {
+	var totalPrint totalsPrintType
+	for k, v := range totals {
+		totalPrint.key = k
+		totalPrint.res = v
+		*totalsPrint = append(*totalsPrint, totalPrint)
+	}
+	slices.SortFunc(*totalsPrint, func(a, b totalsPrintType) int {
+		if n := cmp.Compare(a.key.vendorId, b.key.vendorId); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.key.currency, b.key.currency)
+	})
+
+	var duplicatePrint duplicatesPrintType
+	for k, v := range duplicates {
+		duplicatePrint.key = k
+		duplicatePrint.res = v
+		*duplicatesPrint = append(*duplicatesPrint, duplicatePrint)
+	}
+	slices.SortFunc(*duplicatesPrint, func(a, b duplicatesPrintType) int {
+		if n := cmp.Compare(a.key.vendorId, b.key.vendorId); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.key.invoiceNo, b.key.invoiceNo)
+	})
+
+}
+
+func printAmountCents(amountCents int) string {
+	result := ""
+	if amountCents < 0 {
+		amountCents = -amountCents
+		result = "-"
+	}
+
+	result += strconv.Itoa(amountCents / 100)
+	result += "."
+	formatted := fmt.Sprintf("%02d", amountCents%100)
+	result += formatted
+
+	return result
+}
