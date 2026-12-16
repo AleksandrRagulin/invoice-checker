@@ -16,7 +16,7 @@ import (
 
 type lifeline struct {
 	invoiceNo  string
-	vendorId   string
+	vendorID   string
 	vendorName string
 	date       string
 	amount     string
@@ -24,12 +24,12 @@ type lifeline struct {
 }
 
 type totalsKey struct {
-	vendorId string
+	vendorID string
 	currency string
 }
 
 type uniqueKey struct {
-	vendorId  string
+	vendorID  string
 	invoiceNo string
 }
 
@@ -111,7 +111,7 @@ func process(r io.Reader, out, errOut io.Writer) error {
 			return fmt.Errorf("строка %d: %w", lineNumber, err)
 		}
 
-		err, lineData = parseLine(line)
+		lineData, err = parseLine(line)
 		if err != nil {
 
 			fmt.Fprintln(errOut, err, lineNumber)
@@ -121,14 +121,14 @@ func process(r io.Reader, out, errOut io.Writer) error {
 		distribute(totals, duplicates, UNIQUES, lineData, lineNumber)
 	}
 
-	makeSlices(totals, duplicates, &totalsPrint, &duplicatesPrint)
+	totalsPrint, duplicatesPrint = makeSlices(totals, duplicates)
 
 	printAll(out, &totalsPrint, &duplicatesPrint)
 
 	return nil
 }
 
-func parseLine(parts []string) (err error, result lifeline) {
+func parseLine(parts []string) (result lifeline, err error) {
 
 	if len(parts) != 6 {
 		err = errors.New("Inadequate number of  parameters")
@@ -165,35 +165,35 @@ func parseLine(parts []string) (err error, result lifeline) {
 	}
 
 	result.invoiceNo = strings.TrimSpace(strings.ToUpper(parts[0]))
-	result.vendorId = strings.TrimSpace(strings.ToUpper(parts[1]))
+	result.vendorID = strings.TrimSpace(strings.ToUpper(parts[1]))
 	result.vendorName = strings.TrimSpace(strings.ToUpper(parts[2]))
 	result.date = strings.TrimSpace(strings.ToUpper(parts[3]))
 
 	result.currency = strings.TrimSpace(strings.ToUpper(parts[5]))
 
-	if result.invoiceNo == "" || result.vendorId == "" || result.date == "" || result.amount == "" || result.currency == "" {
+	if result.invoiceNo == "" || result.vendorID == "" || result.date == "" || result.amount == "" || result.currency == "" {
 		err = errors.New("Empty string parameters")
 		return
 	}
 
-	return nil, result
+	return result, nil
 
 }
 
 func distribute(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string, uniques map[uniqueKey]int, line lifeline, lineNum int) {
 	var unique uniqueKey
-	unique.vendorId = line.vendorId
+	unique.vendorID = line.vendorID
 	unique.invoiceNo = line.invoiceNo
 
 	var total totalsKey
-	total.vendorId = line.vendorId
+	total.vendorID = line.vendorID
 	total.currency = line.currency
 
 	//if duplicate
 	uniqLine, existed := uniques[unique]
 	if existed {
 		var duplicate uniqueKey
-		duplicate.vendorId = unique.vendorId
+		duplicate.vendorID = unique.vendorID
 		duplicate.invoiceNo = unique.invoiceNo
 
 		//if existed duplicate
@@ -234,7 +234,7 @@ func printAll(out io.Writer, totalsPrint *[]totalsPrintType, duplicatesPrint *[]
 
 	fmt.Fprintln(out, "TOTALS")
 	for _, v := range *totalsPrint {
-		fmt.Fprint(out, v.key.vendorId, " ")
+		fmt.Fprint(out, v.key.vendorID, " ")
 		fmt.Fprint(out, v.key.currency, " ")
 		fmt.Fprint(out, printAmountCents(v.res.amountCents), " ")
 		fmt.Fprint(out, v.res.items)
@@ -243,19 +243,19 @@ func printAll(out io.Writer, totalsPrint *[]totalsPrintType, duplicatesPrint *[]
 	fmt.Fprintln(out, "")
 	fmt.Fprintln(out, "DUPLICATES")
 	for _, v := range *duplicatesPrint {
-		fmt.Fprintln(out, v.key.vendorId, v.key.invoiceNo, v.res)
+		fmt.Fprintln(out, v.key.vendorID, v.key.invoiceNo, v.res)
 	}
 }
 
-func makeSlices(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string, totalsPrint *[]totalsPrintType, duplicatesPrint *[]duplicatesPrintType) {
+func makeSlices(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string) (totalsPrint []totalsPrintType, duplicatesPrint []duplicatesPrintType) {
 	var totalPrint totalsPrintType
 	for k, v := range totals {
 		totalPrint.key = k
 		totalPrint.res = v
-		*totalsPrint = append(*totalsPrint, totalPrint)
+		totalsPrint = append(totalsPrint, totalPrint)
 	}
-	slices.SortFunc(*totalsPrint, func(a, b totalsPrintType) int {
-		if n := cmp.Compare(a.key.vendorId, b.key.vendorId); n != 0 {
+	slices.SortFunc(totalsPrint, func(a, b totalsPrintType) int {
+		if n := cmp.Compare(a.key.vendorID, b.key.vendorID); n != 0 {
 			return n
 		}
 		return cmp.Compare(a.key.currency, b.key.currency)
@@ -265,15 +265,15 @@ func makeSlices(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string,
 	for k, v := range duplicates {
 		duplicatePrint.key = k
 		duplicatePrint.res = v
-		*duplicatesPrint = append(*duplicatesPrint, duplicatePrint)
+		duplicatesPrint = append(duplicatesPrint, duplicatePrint)
 	}
-	slices.SortFunc(*duplicatesPrint, func(a, b duplicatesPrintType) int {
-		if n := cmp.Compare(a.key.vendorId, b.key.vendorId); n != 0 {
+	slices.SortFunc(duplicatesPrint, func(a, b duplicatesPrintType) int {
+		if n := cmp.Compare(a.key.vendorID, b.key.vendorID); n != 0 {
 			return n
 		}
 		return cmp.Compare(a.key.invoiceNo, b.key.invoiceNo)
 	})
-
+	return totalsPrint, duplicatesPrint
 }
 
 func printAmountCents(amountCents int) string {
