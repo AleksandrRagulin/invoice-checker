@@ -50,21 +50,21 @@ func TestProcessFile(t *testing.T) {
 	err = process(file, &buf, &bufErr)
 
 	if err != nil {
-		os.Stderr.Write([]byte(err.Error()))
+		t.Fatal(err)
 	}
 
 	expectedFile := "testdata/expected.txt"
 	expected, err := os.ReadFile(expectedFile)
 	if err != nil {
-		t.Error("failed to open expected file", err)
+		t.Fatal("failed to open expected file", err)
 	}
 
 	if string(expected) != buf.String() {
-		t.Errorf("out = %q, want %q", buf.String(), expected)
+		t.Fatalf("out = %q, want %q", buf.String(), expected)
 	}
 
 	if 4 != strings.Count(bufErr.String(), "\n") {
-		t.Errorf("warnings = %q, want %d", bufErr.String(), 4)
+		t.Fatalf("warnings = %q, want %d", bufErr.String(), 4)
 	}
 
 }

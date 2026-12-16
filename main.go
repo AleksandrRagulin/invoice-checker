@@ -14,13 +14,13 @@ import (
 	"time"
 )
 
-type lifeline struct {
-	invoiceNo  string
-	vendorID   string
-	vendorName string
-	date       string
-	amount     string
-	currency   string
+type fileLine struct {
+	invoiceNo   string
+	vendorID    string
+	vendorName  string
+	date        string
+	amountCents int
+	currency    string
 }
 
 type totalsKey struct {
@@ -53,13 +53,14 @@ func main() {
 	if len(os.Args) >= 2 {
 		filename = os.Args[1]
 	} else {
-		filename = "testdata/invoices.csv"
+		os.Stderr.Write([]byte("usage: invoice-checker <file.csv>\n"))
+		os.Exit(1)
 
 	}
 
 	file, err := os.Open(filename)
 	if err != nil {
-		os.Stderr.Write([]byte("Open file error\n"))
+		fmt.Fprintln(os.Stderr, "Open file error\n", err)
 		os.Exit(1)
 	}
 
@@ -78,12 +79,12 @@ func process(r io.Reader, out, errOut io.Writer) error {
 
 	var totals = map[totalsKey]totalsRes{}
 	var duplicates = map[uniqueKey]string{}
-	var UNIQUES = map[uniqueKey]int{}
+	var uniques = map[uniqueKey]int{}
 
 	var totalsPrint []totalsPrintType
 	var duplicatesPrint []duplicatesPrintType
 
-	var lineData lifeline
+	var lineData fileLine
 
 	reader := csv.NewReader(r)
 	reader.FieldsPerRecord = 6
@@ -118,7 +119,7 @@ func process(r io.Reader, out, errOut io.Writer) error {
 			continue
 		}
 
-		distribute(totals, duplicates, UNIQUES, lineData, lineNumber)
+		distribute(totals, duplicates, uniques, lineData, lineNumber)
 	}
 
 	totalsPrint, duplicatesPrint = makeSlices(totals, duplicates)
@@ -128,7 +129,7 @@ func process(r io.Reader, out, errOut io.Writer) error {
 	return nil
 }
 
-func parseLine(parts []string) (result lifeline, err error) {
+func parseLine(parts []string) (result fileLine, err error) {
 
 	if len(parts) != 6 {
 		err = errors.New("Inadequate number of  parameters")
@@ -155,13 +156,13 @@ func parseLine(parts []string) (result lifeline, err error) {
 			return
 		}
 		//float
-		result.amount = strings.TrimSpace(strings.ToUpper(parts[4]))
-		result.amount = strings.ReplaceAll(result.amount, ".", "")
+		amountString := strings.TrimSpace(strings.ToUpper(parts[4]))
+		amountString = strings.ReplaceAll(amountString, ".", "")
+		result.amountCents, _ = strconv.Atoi(amountString)
 
 	} else { //int
-		intAmount, _ := strconv.Atoi(parts[4])
-		intAmount = intAmount * 100
-		result.amount = strings.TrimSpace(strconv.Itoa(intAmount))
+		result.amountCents, _ = strconv.Atoi(parts[4])
+		result.amountCents = result.amountCents * 100
 	}
 
 	result.invoiceNo = strings.TrimSpace(strings.ToUpper(parts[0]))
@@ -171,7 +172,7 @@ func parseLine(parts []string) (result lifeline, err error) {
 
 	result.currency = strings.TrimSpace(strings.ToUpper(parts[5]))
 
-	if result.invoiceNo == "" || result.vendorID == "" || result.date == "" || result.amount == "" || result.currency == "" {
+	if result.invoiceNo == "" || result.vendorID == "" || result.date == "" || result.currency == "" {
 		err = errors.New("Empty string parameters")
 		return
 	}
@@ -180,7 +181,7 @@ func parseLine(parts []string) (result lifeline, err error) {
 
 }
 
-func distribute(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string, uniques map[uniqueKey]int, line lifeline, lineNum int) {
+func distribute(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string, uniques map[uniqueKey]int, line fileLine, lineNum int) {
 	var unique uniqueKey
 	unique.vendorID = line.vendorID
 	unique.invoiceNo = line.invoiceNo
@@ -217,7 +218,7 @@ func distribute(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string,
 	//if existed total
 	totalsRes, existed = totals[total]
 	if existed {
-		amountCents, _ = strconv.Atoi(line.amount)
+		amountCents = line.amountCents
 		totalsRes.amountCents = totalsRes.amountCents + amountCents
 		totalsRes.items = totalsRes.items + 1
 		totals[total] = totalsRes
@@ -225,7 +226,7 @@ func distribute(totals map[totalsKey]totalsRes, duplicates map[uniqueKey]string,
 	}
 
 	//if new total
-	totalsRes.amountCents, _ = strconv.Atoi(line.amount)
+	totalsRes.amountCents = line.amountCents
 	totalsRes.items = 1
 	totals[total] = totalsRes
 }
