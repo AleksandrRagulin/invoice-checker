@@ -68,7 +68,7 @@ func main() {
 	err = process(file, os.Stdout, os.Stderr)
 
 	if err != nil {
-		os.Stderr.Write([]byte(err.Error()))
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
@@ -146,7 +146,7 @@ func parseLine(parts []string) (err error, result lifeline) {
 	parts[4] = strings.TrimSpace(strings.ToUpper(parts[4]))
 	//check int
 
-	matched, newErr := regexp.MatchString(`^[0-9]+$`, parts[4])
+	matched, newErr := regexp.MatchString(`^-?[0-9]+$`, parts[4])
 	if newErr != nil || !matched { //check if float
 
 		matched, newErr = regexp.MatchString(`^-?[0-9]+[.][0-9]{2}$`, parts[4])
