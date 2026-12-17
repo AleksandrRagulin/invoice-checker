@@ -60,11 +60,11 @@ func TestProcessFile(t *testing.T) {
 	}
 
 	if string(expected) != buf.String() {
-		t.Fatalf("out = %q, want %q", buf.String(), expected)
+		t.Errorf("out = %q, want %q", buf.String(), expected)
 	}
 
 	if 4 != strings.Count(bufErr.String(), "\n") {
-		t.Fatalf("warnings = %q, want %d", bufErr.String(), 4)
+		t.Errorf("warnings = %q, want %d", bufErr.String(), 4)
 	}
 
 }

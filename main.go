@@ -60,7 +60,7 @@ func main() {
 
 	file, err := os.Open(filename)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "Open file error\n", err)
+		fmt.Fprintln(os.Stderr, "open file:", err)
 		os.Exit(1)
 	}
 
@@ -158,11 +158,19 @@ func parseLine(parts []string) (result fileLine, err error) {
 		//float
 		amountString := strings.TrimSpace(strings.ToUpper(parts[4]))
 		amountString = strings.ReplaceAll(amountString, ".", "")
-		result.amountCents, _ = strconv.Atoi(amountString)
+		result.amountCents, newErr = strconv.Atoi(amountString)
+		if newErr != nil {
+			err = fmt.Errorf("сумма %q: %w", parts[4], newErr)
+			return
+		}
 
 	} else { //int
-		result.amountCents, _ = strconv.Atoi(parts[4])
-		result.amountCents = result.amountCents * 100
+		result.amountCents, newErr = strconv.Atoi(parts[4] + "00")
+		if newErr != nil {
+			err = fmt.Errorf("сумма %q: %w", parts[4], newErr)
+			return
+		}
+		//result.amountCents = result.amountCents * 100
 	}
 
 	result.invoiceNo = strings.TrimSpace(strings.ToUpper(parts[0]))

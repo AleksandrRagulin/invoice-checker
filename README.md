@@ -1,65 +1,77 @@
-# Утилита для проверки счетов
+# Invoice checker
+Console utility written on Go- language. Read file with invoices, filter duplicates by vendor ID and invoice number. Sum "correct" records by vendor + currency.
 
-Консольная программа на Go. Читает CSV со счетами, считает суммы по поставщикам и находит дубликаты.
+# Usage
 
-Запуск:
-
+Run program
 ```
-go run . testdata/invoices.csv
+go run . <your_filename.csv>
 ```
 
-## Входные данные
+Run tests
+```
+go test
+```
 
-CSV с заголовком и запятой в качестве разделителя:
+Build program
+```
+go build -o invoice-checker .
+```
+
+## Input data
+
+CSV file with header line
+
+Fields:
 
 `invoice_no,vendor_id,vendor_name,date,amount,currency`
 
-Строка корректна, если выполнено всё:
+Record is correct if:
 
-- в ней ровно 6 полей;
-- `invoice_no`, `vendor_id` и `currency` не пустые (пробелы по краям отбрасываются);
-- `date` — существующая дата в формате `ГГГГ-ММ-ДД`;
-- `amount` — целое число или число с точкой и ровно двумя знаками после неё. Может быть отрицательным: это кредит-нота.
+- Contains 6 fields;
+- Fields `invoice_no`, `vendor_id` and `currency` not empty and not contains only spaces
+- `date` — real date in format `YYYY-MM-DD`;
+- `amount` — integer or exactly 2 decimals. Can be negative.
 
-## Что должна делать программа
+Example:
 
-1. **Суммы.** Сложить суммы по паре «поставщик + валюта». Разные валюты не складывать.
-2. **Дубликаты.** Счета считаются одинаковыми, если совпали `vendor_id` и `invoice_no` без учёта регистра и пробелов по краям. Сумма и дата не важны. В суммы идёт только первый счёт. В отчёте о дубликатах перечисляются строки всей группы, включая первую.
-3. **Плохие строки.** Не останавливают программу. Каждая пропускается, а в stderr выводится номер строки и понятная причина.
-4. **Ошибка файла.** Нет аргумента, файла или доступа: сообщение в stderr и код выхода 1. Без `panic`.
+`testdata/invoices.csv. `
 
-## Формат вывода
+## Output format
 
-Отчёт идёт в stdout и для тестового файла байт в байт совпадает с [testdata/expected.txt](testdata/expected.txt).
+1. **Sums** `TOTALS`: `vendor_id currency sum records`. Sorted by vendor then by currency.
+2. **Duplicates** `DUPLICATES`: `vendor_id invoice_no records`. Records are duplicate if they have equal
+`vendor_id` and `invoice_num`
+3. **Incorrect rows**: don't stop program. In stderr there is number of incorrect row
+and error description.
+4. **File errors**: exit code 1. E.g. no argument, no file, no access and etc.
 
-- `TOTALS`: `vendor_id валюта сумма количество`. Сортировка по поставщику, затем по валюте.
-- Пустая строка.
-- `DUPLICATES`: `vendor_id номер_счёта строки`. Номер в верхнем регистре, номера строк файла через запятую (заголовок — строка 1). Сортировка по поставщику, затем по номеру.
+## Error handling
 
-## Ограничения
+1. **Incorrect record** (from p."Input data") -> warning to Stderr with number of record
+and error description
+2. **Bad csv** Exit code 1
+3. **No argument** Exit code 1 and explanation "No argument"
 
-- Только стандартная библиотека.
-- Деньги не хранить в `float64`. Подумайте, почему: на собеседовании об этом спрашивают.
-- Без глобальных переменных.
-- Логика не знает ни про файлы, ни про консоль: читает из `io.Reader`, пишет в `io.Writer`.
-- Ошибки оборачиваются через `%w`, ни одна не теряется молча.
+## Design decisions
+1. **Amounts in cents** The reason is if we store amount in float we could get some
+transformation as 0.29 -> operations -> 0.28.
+2. We check amount by regexp to avoid "integer overflow" when we try to convert data
+using ``strconv.Atoi``
+3. Function `process` get parameters `io.Reader` and `io.Writer`. It's easier and more flexible way to test data as we don't need real file for every test case.
 
-## Критерии готовности
+## Testing
 
-- [ ] `go run . testdata/invoices.csv 2>/dev/null | diff - testdata/expected.txt` ничего не выводит
-- [ ] В stderr ровно 4 предупреждения: строки 10, 11, 12, 13
-- [ ] `go run . нет-такого.csv` завершается с кодом 1 и понятным сообщением
-- [ ] Табличные тесты на разбор суммы: целое, два знака, отрицательное (в том числе `-0.50`), мусор, пустая строка
-- [ ] Тест всего отчёта сверяется с `expected.txt`
-- [ ] Есть тест на пустой файл и на файл из одного заголовка. Поведение решите сами и опишите в README
-- [ ] `gofmt -l .` и `go vet ./...` ничего не выводят, `go test ./...` проходит
-- [ ] Код на GitHub, README переписан своими словами: что делает, как запустить, какие решения приняты
+24 test cases in file `cases_test.go` contains test groups:
+- File errors as access problems, empty file
+- Tests with main logic w/o errors
+- Tests that program catch errors for incorrect rows
 
-## Если останется время
+Test with real csv file `TestProcessFile`
 
-- Флаг `-format json` через пакет `flag`
-- Бенчмарк на файле в миллион строк
+## Limitations and possible improvements
 
-## Куда смотреть
-
-Пакеты [encoding/csv](https://pkg.go.dev/encoding/csv), [time](https://pkg.go.dev/time), [errors](https://pkg.go.dev/errors), [slices](https://pkg.go.dev/slices), [testing](https://pkg.go.dev/testing). В `encoding/csv` обратите внимание на `FieldsPerRecord` и `FieldPos`.
+- amount sum can overflow int64
+- Invoices sorted like strings (e.g. `INV10` earlier than `INV2`)
+- File is read fully for mapping. Could be problem for large files
+- No json output format.
